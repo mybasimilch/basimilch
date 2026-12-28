@@ -6,8 +6,6 @@ from django.db import migrations, models
 
 class Migration(migrations.Migration):
 
-    initial = True
-
     dependencies = [
         ('basimilch', '0001_remove_polling_data'),
         ('juntagrico', '0052_migrate_subscriptionsize_permission'),
