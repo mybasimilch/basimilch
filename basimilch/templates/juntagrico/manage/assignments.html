@@ -1,0 +1,26 @@
+{% extends "juntagrico/manage/assignments.html" %}
+
+{% comment %}
+    Fixes number filters with decimal comma: SearchBuilder reads 87,5% as 875.
+    Remove this file once we use a juntagrico release that includes
+    https://github.com/juntagrico/juntagrico/pull/1040
+{% endcomment %}
+{% block init_script %}
+    <script type="text/javascript">
+        (function (criteria_class) {
+            // Remove units and all but the last separator. Then use point as decimal symbol. Empty values stay empty.
+            const normalize = (value) => typeof value === 'string'
+                ? value.replace(/[^0-9.,-]/g, '').replace(/[.,](?=.*[.,])/g, '').replace(',', '.')
+                : value
+            for (const conditions of [criteria_class.numConditions, criteria_class.numFmtConditions]) {
+                for (const condition of Object.values(conditions)) {
+                    const search = condition.search
+                    condition.search = (value, input, criteria) => search(
+                        normalize(value), input.map(normalize), Object.create(criteria, {parseNumber: {value: Number}})
+                    )
+                }
+            }
+        })($.fn.dataTable.Criteria)
+    </script>
+    {{ block.super }}
+{% endblock %}
