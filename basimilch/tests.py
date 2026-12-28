@@ -10,7 +10,7 @@ from juntagrico.entity.subtypes import SubscriptionCategory
 from juntagrico.forms import SubscriptionPartChangeForm, SubscriptionPartOrderForm
 from juntagrico.tests import JuntagricoTestCase
 
-from basimilch.depot_rules import depot_allows
+from basimilch.depot_rules import NO_DEPOT_MESSAGE, depot_allows
 from basimilch.models import DepotDeliveryOptions
 from basimilch.sessions import SignupManager
 
@@ -71,6 +71,19 @@ class SignupTest(DepotIntervalTestCase):
             self.assertEqual(manager.get('depot'), str(depot.pk))
             self.assertEqual(len(get_messages(manager.request)), 0)
 
+    def test_no_depot_submitted(self):
+        session = self.client.session
+        session['signup'] = {
+            'main_member': {'email': 'new@email.org'},
+            'subscriptions': {str(self.biweekly_type.pk): 1},
+            'extras': {'0': 0},
+            'custom_products': {'0': 1},
+        }
+        session.save()
+        response = self.client.post(reverse('cs-depot'), {}, follow=True)
+        self.assertRedirects(response, reverse('cs-depot'))
+        self.assertEqual([str(m) for m in response.context['messages']], [NO_DEPOT_MESSAGE])
+
     def render_select(self, subscription_type):
         return render_to_string('juntagrico/snippets/depot/select.html', {
             'depots': [self.depot, self.depot2],
@@ -128,6 +141,15 @@ class DepotChangeTest(DepotIntervalTestCase):
         self.change_depot(waiting_sub, self.depot, self.member5)
         self.assertEqual(waiting_sub.depot, self.depot2)
         self.assertEqual(len(mail.outbox), 0)
+
+    def test_no_depot_submitted(self):
+        self.client.force_login(self.member5.user)
+        url = reverse('depot-change', args=[self.biweekly_sub.pk])
+        response = self.client.post(url, {}, follow=True)
+        self.assertRedirects(response, url)
+        self.assertEqual([str(m) for m in response.context['messages']], [NO_DEPOT_MESSAGE])
+        self.biweekly_sub.refresh_from_db()
+        self.assertIsNone(self.biweekly_sub.future_depot)
 
     def test_allowed_depot(self):
         DepotDeliveryOptions.objects.create(depot=self.depot, allows_longer_intervals=True)

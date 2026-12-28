@@ -7,6 +7,13 @@ from django.core.exceptions import ValidationError
 from basimilch.models import DepotDeliveryOptions
 
 
+# Browsers do not submit disabled options. So no depot is submitted, when an unavailable depot is selected on the map.
+NO_DEPOT_MESSAGE = (
+    'Bitte wähle ein verfügbares Depot. '
+    'Depots mit dem Hinweis "nur wöchentliche Lieferung" sind für dieses Abo nicht möglich.'
+)
+
+
 def has_longer_interval(subscription_types):
     return any(sub_type.interval > 1 for sub_type in subscription_types)
 
