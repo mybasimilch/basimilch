@@ -1,7 +1,8 @@
-from django.contrib.auth.models import AnonymousUser
+from django.contrib.auth.models import AnonymousUser, Permission
 from django.contrib.messages import get_messages
 from django.contrib.messages.middleware import MessageMiddleware
 from django.contrib.sessions.middleware import SessionMiddleware
+from django.core import mail
 from django.template.loader import render_to_string
 from django.test import RequestFactory
 from django.urls import resolve, reverse
@@ -94,6 +95,55 @@ class SignupTest(DepotIntervalTestCase):
             'depots': [self.depot], 'subscription_count': {self.biweekly_type.pk: 1},
         })
         self.assertIn('disabled', html)
+
+
+class DepotChangeTest(DepotIntervalTestCase):
+    @classmethod
+    def setUpTestData(cls):
+        super().setUpTestData()
+        cls.admin.user.user_permissions.add(Permission.objects.get(codename='notified_on_depot_change'))
+        cls.biweekly_sub = cls.create_sub_now(cls.depot2, parts=[cls.biweekly_type])
+        cls.member5 = cls.create_member('member5@email.org')
+        cls.member5.join_subscription(cls.biweekly_sub, True)
+
+    def change_depot(self, subscription, depot, member):
+        self.client.force_login(member.user)
+        response = self.client.post(reverse('depot-change', args=[subscription.pk]), {'depot': depot.pk}, follow=True)
+        self.assertEqual(response.status_code, 200)
+        subscription.refresh_from_db()
+        return response
+
+    def test_not_allowed_depot_is_rejected(self):
+        response = self.change_depot(self.biweekly_sub, self.depot, self.member5)
+        self.assertRedirects(response, reverse('depot-change', args=[self.biweekly_sub.pk]))
+        self.assertContains(response, f'Im Depot {self.depot} sind nur wöchentlich gelieferte Abos möglich.')
+        self.assertEqual(self.biweekly_sub.depot, self.depot2)
+        self.assertIsNone(self.biweekly_sub.future_depot)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_not_allowed_depot_is_rejected_for_waiting_subscription(self):
+        waiting_sub = self.create_sub(self.depot2, parts=[self.biweekly_type])
+        self.member5.join_subscription(waiting_sub, True)
+        self.assertTrue(waiting_sub.waiting)
+        self.change_depot(waiting_sub, self.depot, self.member5)
+        self.assertEqual(waiting_sub.depot, self.depot2)
+        self.assertEqual(len(mail.outbox), 0)
+
+    def test_allowed_depot(self):
+        DepotDeliveryOptions.objects.create(depot=self.depot, allows_longer_intervals=True)
+        self.change_depot(self.biweekly_sub, self.depot, self.member5)
+        self.assertEqual(self.biweekly_sub.future_depot, self.depot)
+        self.assertEqual(len(mail.outbox), 1)
+
+    def test_weekly_subscription(self):
+        self.weekly_sub.depot = self.depot2
+        self.weekly_sub.save()
+        self.change_depot(self.weekly_sub, self.depot, self.member4)
+        self.assertEqual(self.weekly_sub.future_depot, self.depot)
+
+    def test_only_primary_member(self):
+        self.change_depot(self.biweekly_sub, self.depot2, self.member4)
+        self.assertIsNone(self.biweekly_sub.future_depot)
 
 
 class PartValidatorTest(DepotIntervalTestCase):
