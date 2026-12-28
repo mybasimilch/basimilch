@@ -16,8 +16,16 @@ Including another URLconf
 from django.contrib import admin
 from django.urls import include, path
 
+from basimilch import views
+
 urlpatterns = [
     path("admin/", admin.site.urls),
+    # overrides juntagrico's depot change, must be before juntagrico.urls
+    path(
+        "my/subscription/change/depot/<int:subscription_id>/",
+        views.depot_change,
+        name="depot-change",
+    ),
     path("", include("juntagrico_custom_sub.urls")),
     path("", include("juntagrico.urls")),
     path("impersonate/", include("impersonate.urls")),

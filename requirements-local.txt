@@ -1,5 +1,5 @@
-juntagrico-custom-sub==2.0.2
 juntagrico==2.0.16
+juntagrico-custom-sub==2.0.3
 psycopg[binary]>=3.1.8
 setuptools~=78.1.0 # needed to build packages on git
 whitenoise~=6.7.0
